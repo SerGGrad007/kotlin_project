@@ -4,51 +4,139 @@ Course project: a platform for publishing static websites.
 
 ## Current stage
 
-The repository currently contains a Kotlin/Ktor backend foundation.
-`GET /health` returns HTTP 200 with the text `OK`.
-Project management, ZIP publishing, version history, the Kotlin/JS web client,
-the Android client and AI landing-page generation will be added in later stages.
+The Kotlin/Ktor backend supports creating, listing and fetching projects stored
+in PostgreSQL. Project names may repeat; UUIDs identify projects uniquely.
+ZIP publishing, version history, Kotlin/JS and Android clients, and local AI
+landing-page generation are subsequent stages.
+
+This is a local prototype without authentication. Keep the backend and database
+bound to localhost until authentication and deployment configuration are added.
 
 ## Requirements
 
-- JDK 21 (set JAVA_HOME to its installation directory).
-- Internet access for the first Gradle and dependency download.
+- JDK 21 (JAVA_HOME must point to its installation directory).
+- Docker Desktop running with Linux containers and Docker Compose available.
+- Internet access for the initial Gradle, dependencies and PostgreSQL image downloads.
 
-The Gradle Wrapper is included; a separate Gradle installation is not required.
+The Gradle Wrapper is included. Commands below run from the repository root.
 
-## Build and run (Windows PowerShell)
+## Start the database and backend (PowerShell)
+
+Choose a password for the local development database and keep using the same
+password in later terminal sessions. The example is for local development only.
 
 ```powershell
+$env:DATABASE_PASSWORD = "local-platform-dev"
+docker compose up -d --wait db
 .\gradlew.bat :backend:build
+.\gradlew.bat :backend:databaseTest
 .\gradlew.bat :backend:run
 ```
 
-Open http://localhost:8080/health in a browser. Expected response: `OK`.
-Press Ctrl+C in the terminal to stop the server.
-The root URL `/` has no handler yet and returns 404.
+Both Compose and the backend read DATABASE_PASSWORD from the same terminal.
+The backend runs on the host computer, while only PostgreSQL runs in Docker.
+If the database cannot be reached, application startup fails instead of silently
+switching to temporary in-memory storage.
 
-On Linux/macOS, use `./gradlew` instead of `.\gradlew.bat`.
+Open http://localhost:8080/health: expected response `OK`.
+This endpoint checks that the server is alive; it is not a continuous database
+readiness check. The root URL `/` still returns 404.
+Stop the backend with Ctrl+C. Stop the database without removing its data using:
+
+```powershell
+docker compose stop db
+```
+
+Database files live in the named volume `postgres_data`. A normal container
+restart or `docker compose down` preserves the volume. Do not use `down -v`
+unless you intentionally want to erase the database.
+
+PostgreSQL uses POSTGRES_USER/POSTGRES_PASSWORD only when initializing an empty
+volume. Changing the environment variable later does not change the stored password.
+If authentication fails after reopening PowerShell, restore the original password.
+
+## Try the API
+
+Leave the backend running. Open a second PowerShell window; it does not need
+database credentials to call the HTTP API.
+
+```powershell
+$baseUrl = "http://localhost:8080"
+$body = @{ name = "My portfolio" } | ConvertTo-Json
+$project = Invoke-RestMethod -Method Post -Uri "$baseUrl/api/projects" -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))
+$project
+Invoke-RestMethod "$baseUrl/api/projects" | Format-Table
+Invoke-RestMethod "$baseUrl/api/projects/$($project.id)"
+```
+
+Restart the backend and fetch the list again: the project must still exist.
+For a stronger persistence check, stop the backend, run `docker compose restart db`,
+wait for `docker compose up -d --wait db`, then start the backend and fetch the list.
+
+| Request | Successful response |
+| --- | --- |
+| `GET /health` | `200`, plain text `OK` |
+| `POST /api/projects` with `{"name":"My portfolio"}` | `201`, project object and Location header |
+| `GET /api/projects` | `200`, array, newest first; `[]` for an empty database |
+| `GET /api/projects/{id}` | `200`, project object |
+
+Project JSON contains `id` (UUID), `name` and `createdAt` (UTC ISO timestamp).
+Names are trimmed and must contain 1-80 Kotlin Char units after trimming.
+The display name is not a filename or URL path. The current list is unpaginated.
+
+| Error | Status / JSON code |
+| --- | --- |
+| Empty or overlong name | `400 / INVALID_NAME` |
+| Malformed JSON or missing required name | `400 / INVALID_REQUEST` |
+| Unsupported request content type | `415 / UNSUPPORTED_MEDIA_TYPE` |
+| Malformed project UUID | `400 / INVALID_ID` |
+| Unknown project UUID | `404 / PROJECT_NOT_FOUND` |
+| Unexpected server/database error | `500 / INTERNAL_ERROR` |
+
+Handled errors have the form `{"code":"...","message":"..."}`.
 
 ## Configuration
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
-| HOST | 127.0.0.1 | Network interface to listen on |
-| PORT | 8080 | HTTP port (1–65535) |
+| HOST | 127.0.0.1 | Backend listening interface |
+| PORT | 8080 | Backend HTTP port (1-65535) |
+| DATABASE_URL | jdbc:postgresql://localhost:5432/platform | JDBC connection URL |
+| DATABASE_USER | platform | Database role |
+| DATABASE_PASSWORD | required, no default | Database password |
 
-The default server is available only on the local computer.
-For example, to change the port in PowerShell before starting the server:
+Compose creates a database named `platform` and publishes port 5432 only on
+127.0.0.1. For a different existing server, change the backend environment variables.
+The backend does not automatically load `.env` files.
+When launching through IntelliJ IDEA, set DATABASE_PASSWORD in the Run Configuration.
+
+## Verification
 
 ```powershell
-$env:PORT = "8081"
-.\gradlew.bat :backend:run
+.\gradlew.bat :backend:test
+.\gradlew.bat :backend:databaseTest
 ```
 
-## Repository structure
+- `test` runs HTTP contract and input-validation tests using a test-only repository.
+  It does not need Docker and is included in `build`.
+- `databaseTest` uses real PostgreSQL and requires the database and credentials.
+  It tests reopening the repository, exact storage of SQL-like text, and concurrent
+  inserts in an isolated random schema. It removes only that schema afterwards.
+  It fails if PostgreSQL is unavailable; it does not silently skip.
+- `build` alone does not run `databaseTest`. Run both before committing this step.
 
-- `backend/`: Kotlin/JVM server.
-- `gradle/wrapper/`, `gradlew`, `gradlew.bat`: reproducible Gradle launcher.
-- `settings.gradle.kts`: repositories and included modules.
-- `build.gradle.kts`: shared Kotlin plugin version.
+## Code layout
 
-This foundation does not yet include automated application tests.
+- `Application.kt`: startup, JSON conversion, error handling and route registration.
+- `project/Project.kt`: JSON request, response and error types.
+- `project/ProjectRoutes.kt`: HTTP routes and input validation.
+- `project/ProjectRepository.kt`: storage interface.
+- `project/PostgresProjectRepository.kt`: SQL and JDBC implementation.
+- `database/DatabaseConfig.kt`: environment-based connection settings.
+- `resources/db/001-create-projects.sql`: initial projects table.
+- `compose.yaml`: local PostgreSQL service and persistent volume.
+
+SQL statements use parameters for user input. JDBC operations run on Dispatchers.IO
+and close connections using `use`. For this small prototype each operation opens
+its own connection; a connection pool can be added later. Schema initialization
+currently uses CREATE TABLE IF NOT EXISTS; it is not a general migration system.
