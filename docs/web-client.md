@@ -50,8 +50,7 @@ authentication and is a local prototype; keep the existing localhost binding.
 
 4. Choose that ZIP or drop it onto the upload area. Publish it. Check the progress,
    active version, file count and size. Open the site and use its example button.
-5. Upload a second archive with a different title, following the A/B example in
-   [version-history.md](version-history.md). Verify that the new version is active.
+5. Upload a second archive with a different title. Verify that the new version is active.
 6. Activate the earlier version. First cancel the confirmation, then confirm it.
    The same publication URL must show the earlier content after a refresh.
 7. Refresh the panel and restart the backend. The selected project is encoded in
