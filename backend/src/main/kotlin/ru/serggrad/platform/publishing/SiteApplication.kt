@@ -15,7 +15,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Served on its own port: uploaded HTML/JS must not share the API's browser origin.
 fun Application.siteModule(service: PublishingService) {
     install(StatusPages) {
         exception<Exception> { call, cause ->
@@ -39,17 +38,13 @@ fun Application.siteModule(service: PublishingService) {
                 call.respondText("Not found", status = HttpStatusCode.NotFound)
                 return@get
             }
-            // Relative asset URLs in /about/index.html need the trailing directory slash.
             if (file.fileName.toString() == "index.html" && !path.endsWith("index.html") && !call.request.path().endsWith('/')) {
                 call.respondRedirect(call.request.path() + "/")
                 return@get
             }
             call.response.headers.append("Cache-Control", "no-store")
             call.response.headers.append("X-Content-Type-Options", "nosniff")
-            // Public static assets may be fetched from the sandbox's opaque origin (including JS modules).
             call.response.headers.append("Access-Control-Allow-Origin", "*")
-            // Scripts may run, but sandbox prevents same-origin storage/service workers
-            // on this shared local publishing port. Public file contents remain publicly readable.
             call.response.headers.append("Content-Security-Policy", "sandbox allow-scripts")
             call.respondFile(file.toFile())
         }

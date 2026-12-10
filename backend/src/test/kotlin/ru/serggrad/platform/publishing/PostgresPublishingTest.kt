@@ -45,6 +45,31 @@ class PostgresPublishingTest {
             }
             assertEquals(second.deployment.id, reopened.active(project.id)?.id)
             assertEquals("first", Files.readString(storage.file(first.deployment.id, "")!!))
+
+            val beforeRollback = reopened.history(project.id)
+            assertEquals(listOf(second.deployment.id, first.deployment.id), beforeRollback.map { it.id })
+            assertEquals(listOf(true, false), beforeRollback.map { it.isActive })
+            val rollbackService = PublishingService(projects, reopened, SiteStorage(root), "http://localhost:8081")
+            repeat(2) { assertEquals(first, rollbackService.activate(project.id, first.deployment.id)) }
+            val afterRestart = PostgresDeploymentRepository(connect)
+            assertEquals(first.deployment, afterRestart.active(project.id))
+            val afterRollback = afterRestart.history(project.id)
+            assertEquals(beforeRollback.map { it.id }, afterRollback.map { it.id })
+            assertEquals(beforeRollback.map { it.createdAt }, afterRollback.map { it.createdAt })
+            assertEquals(listOf(false, true), afterRollback.map { it.isActive })
+
+            val otherProject = projects.create("Other project")
+            assertEquals(emptyList(), reopened.history(otherProject.id))
+            val other = service.publish(otherProject.id, ByteReadChannel(zipBytes("index.html" to "other")))
+            assertNull(reopened.findById(project.id, other.deployment.id))
+            assertNull(reopened.activate(project.id, other.deployment.id))
+            assertNull(reopened.activate(project.id, UUID.randomUUID().toString()))
+            assertEquals(first.deployment, reopened.active(project.id))
+            assertEquals(other.deployment, reopened.active(otherProject.id))
+
+            val third = service.publish(project.id, ByteReadChannel(zipBytes("index.html" to "third")))
+            assertEquals(third.deployment, reopened.active(project.id))
+            assertEquals(3, reopened.history(project.id).size)
         } finally {
             config.openConnection().use { connection ->
                 connection.createStatement().use { it.executeUpdate("DROP SCHEMA $schemaName CASCADE") }

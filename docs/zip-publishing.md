@@ -90,7 +90,7 @@ uploads cannot partially overwrite each other's publication data. The last
 committed publication becomes active.
 
 Validation failure cleans its staging directory. Old successful deployments
-remain for the next version-history/rollback step. If a database commit fails
+remain available through the [history and rollback API](version-history.md). If a database commit fails
 or its acknowledgement is lost, the final directory is retained: deleting it
 could break a transaction that actually committed. Such failures (or a process
 crash) may leave unused directories; automatic garbage collection is not yet

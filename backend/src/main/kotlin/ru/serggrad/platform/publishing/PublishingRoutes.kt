@@ -4,12 +4,27 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.contentType
 import io.ktor.server.request.receiveChannel
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 
 fun Route.publishingRoutes(service: PublishingService) {
+    get("/api/projects/{id}/deployments") {
+        val id = canonicalUuid(call.parameters["id"].orEmpty())
+            ?: throw PublishingException(400, "INVALID_ID", "Project ID must be a UUID")
+        call.respond(service.history(id))
+    }
+    put("/api/projects/{id}/publication") {
+        val id = canonicalUuid(call.parameters["id"].orEmpty())
+            ?: throw PublishingException(400, "INVALID_ID", "Project ID must be a UUID")
+        val request = call.receive<ActivatePublicationRequest>()
+        val deploymentId = canonicalUuid(request.deploymentId)
+            ?: throw PublishingException(400, "INVALID_DEPLOYMENT_ID", "Deployment ID must be a UUID")
+        call.respond(service.activate(id, deploymentId))
+    }
     post("/api/projects/{id}/deployments") {
         val id = canonicalUuid(call.parameters["id"].orEmpty())
             ?: throw PublishingException(400, "INVALID_ID", "Project ID must be a UUID")

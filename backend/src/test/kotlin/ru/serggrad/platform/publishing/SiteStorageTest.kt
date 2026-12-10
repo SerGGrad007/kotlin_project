@@ -88,4 +88,17 @@ class SiteStorageTest {
             }.status)
         }
     }
+
+    @Test
+    fun `availability detects missing index and truncated assets`() {
+        val storage = SiteStorage(root)
+        val deployment = storage.importZip(projectId, zipBytes("index.html" to "Hello", "style.css" to "body{}").inputStream())
+        assertTrue(storage.isAvailable(deployment))
+        Files.writeString(storage.file(deployment.id, "style.css")!!, "")
+        assertFalse(storage.isAvailable(deployment))
+        Files.writeString(storage.file(deployment.id, "style.css")!!, "body{}")
+        assertTrue(storage.isAvailable(deployment))
+        Files.delete(storage.file(deployment.id, "index.html")!!)
+        assertFalse(storage.isAvailable(deployment))
+    }
 }

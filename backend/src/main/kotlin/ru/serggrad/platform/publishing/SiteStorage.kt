@@ -32,7 +32,6 @@ class SiteStorage(directory: Path, val limits: UploadLimits = UploadLimits()) {
         }
     }
 
-    // Blocking file operations: the caller runs this method on Dispatchers.IO.
     fun importZip(projectId: String, input: InputStream): Deployment {
         val work = Files.createTempDirectory(staging, "upload-")
         try {
@@ -59,8 +58,6 @@ class SiteStorage(directory: Path, val limits: UploadLimits = UploadLimits()) {
             val deployment = Deployment(
                 UUID.randomUUID().toString(), projectId, Instant.now().truncatedTo(ChronoUnit.MICROS).toString(), stats.first, stats.second,
             )
-            // Nothing is published until the later database transaction succeeds.
-            // The final directory is immutable and never overwrites an earlier deployment.
             Files.move(unpacked, deployments.resolve(deployment.id))
             return deployment
         } finally {
@@ -73,7 +70,7 @@ class SiteStorage(directory: Path, val limits: UploadLimits = UploadLimits()) {
         var bytes = 0L
         var entries = 0
         val seen = hashSetOf<String>()
-        // Case-fold every prefix, not just filenames, so behavior is consistent on Windows/Linux.
+
         val spelling = hashMapOf<String, String>()
         try {
             ZipFile(archive.toFile()).use { zip ->
@@ -144,10 +141,36 @@ class SiteStorage(directory: Path, val limits: UploadLimits = UploadLimits()) {
         return real.takeIf { it.startsWith(base.toRealPath()) }
     }
 
+    fun isAvailable(deployment: Deployment): Boolean {
+        if (canonicalUuid(deployment.id) == null) return false
+        val base = deployments.resolve(deployment.id)
+        try {
+            if (file(deployment.id, "index.html") == null) return false
+            var fileCount = 0
+            var totalBytes = 0L
+            Files.walk(base).use { paths ->
+                val iterator = paths.iterator()
+                while (iterator.hasNext()) {
+                    val path = iterator.next()
+                    if (Files.isSymbolicLink(path)) return false
+                    if (Files.isDirectory(path, NOFOLLOW_LINKS)) continue
+                    if (!Files.isRegularFile(path, NOFOLLOW_LINKS) || !Files.isReadable(path)) return false
+                    fileCount++
+                    totalBytes += Files.size(path)
+                    if (fileCount > deployment.fileCount || totalBytes > deployment.totalBytes) return false
+                }
+            }
+            return fileCount == deployment.fileCount && totalBytes == deployment.totalBytes
+        } catch (_: java.io.IOException) {
+            return false
+        } catch (_: java.io.UncheckedIOException) {
+            return false
+        }
+    }
+
     private fun removeStagingDirectory(directory: Path) {
         val checked = directory.toAbsolutePath().normalize()
         check(checked.startsWith(staging) && checked != staging)
-        // Files.walk does not follow symbolic links.
         Files.walk(checked).use { paths ->
             paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
         }

@@ -4,7 +4,6 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.util.Properties
 
-// A regular class intentionally avoids a generated toString() containing the password.
 class DatabaseConfig(
     private val url: String,
     private val user: String,

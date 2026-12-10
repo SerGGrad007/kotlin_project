@@ -95,7 +95,7 @@ class PublishingRoutesTest {
     }
 }
 
-private class Fixture(root: Path, limits: UploadLimits = UploadLimits()) {
+internal class Fixture(root: Path, limits: UploadLimits = UploadLimits()) {
     val id = UUID.randomUUID().toString()
     val project = Project(id, "Demo", Instant.now().toString())
     val projects = object : ProjectRepository {
@@ -105,8 +105,23 @@ private class Fixture(root: Path, limits: UploadLimits = UploadLimits()) {
     }
     val deployments = object : DeploymentRepository {
         private val active = mutableMapOf<String, Deployment>()
-        override suspend fun publish(deployment: Deployment) { active[deployment.projectId] = deployment }
+        private val versions = mutableMapOf<String, Deployment>()
+        override suspend fun publish(deployment: Deployment) {
+            versions[deployment.id] = deployment
+            active[deployment.projectId] = deployment
+        }
         override suspend fun active(projectId: String) = active[projectId]
+        override suspend fun history(projectId: String) = versions.values
+            .filter { it.projectId == projectId }
+            .sortedWith(compareByDescending<Deployment> { Instant.parse(it.createdAt) }.thenByDescending { it.id })
+            .map { it.version(active[projectId]?.id == it.id) }
+        override suspend fun findById(projectId: String, deploymentId: String) =
+            versions[deploymentId]?.takeIf { it.projectId == projectId }
+        override suspend fun activate(projectId: String, deploymentId: String): Deployment? {
+            val selected = findById(projectId, deploymentId) ?: return null
+            active[projectId] = selected
+            return selected
+        }
     }
     val service = PublishingService(projects, deployments, SiteStorage(root, limits), "http://localhost:8081")
 }

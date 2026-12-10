@@ -6,9 +6,9 @@ Course project: a platform for publishing static websites.
 
 The Kotlin/Ktor backend supports projects in PostgreSQL and ZIP publication of
 static websites. Each successful upload becomes the active site for the project.
-Project names may repeat; UUIDs identify projects uniquely. Version-history and
-manual rollback APIs, Kotlin/JS and Android clients, and local AI landing-page
-generation are subsequent stages.
+The API lists deployment history and can activate an earlier version without
+uploading its ZIP again. Project names may repeat; UUIDs identify projects uniquely.
+Kotlin/JS and Android clients and local AI landing-page generation are subsequent stages.
 
 This is a local prototype without authentication. Keep the backend and database
 bound to localhost until authentication and deployment configuration are added.
@@ -149,3 +149,8 @@ currently uses CREATE TABLE IF NOT EXISTS; it is not a general migration system.
 
 See [ZIP publishing instructions](docs/zip-publishing.md) for the example upload,
 limits, storage layout, browser restrictions and publication checks.
+
+## Version history and rollback
+
+See [version history instructions](docs/version-history.md) for the history API,
+activation request, error responses and a reproducible A -> B -> A demo.

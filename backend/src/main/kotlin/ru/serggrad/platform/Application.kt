@@ -67,7 +67,7 @@ fun Application.module(repository: ProjectRepository = postgresRepository(), pub
             call.respond(HttpStatusCode.fromValue(cause.status), ApiError(cause.code, cause.message.orEmpty()))
         }
         exception<BadRequestException> { call, _ ->
-            call.respond(HttpStatusCode.BadRequest, ApiError("INVALID_REQUEST", "Expected JSON with a string field 'name'"))
+            call.respond(HttpStatusCode.BadRequest, ApiError("INVALID_REQUEST", "Malformed JSON or missing required fields"))
         }
         exception<ContentTransformationException> { call, _ ->
             call.respond(HttpStatusCode.UnsupportedMediaType, ApiError("UNSUPPORTED_MEDIA_TYPE", "Use Content-Type: application/json"))

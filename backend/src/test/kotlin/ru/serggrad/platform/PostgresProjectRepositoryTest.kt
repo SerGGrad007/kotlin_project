@@ -43,7 +43,6 @@ class PostgresProjectRepositoryTest {
             assertEquals(9, reopened.findAll().size)
             created.forEach { assertEquals(it, reopened.findById(it.id)) }
         } finally {
-            // Only the uniquely generated test schema is removed, never public/projects.
             config.openConnection().use { connection ->
                 connection.createStatement().use { it.executeUpdate("DROP SCHEMA $schemaName CASCADE") }
             }

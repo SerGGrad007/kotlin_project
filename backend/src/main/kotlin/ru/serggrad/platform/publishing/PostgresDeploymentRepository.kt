@@ -3,6 +3,7 @@ package ru.serggrad.platform.publishing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.sql.Connection
+import java.sql.ResultSet
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -27,7 +28,6 @@ class PostgresDeploymentRepository(
         connectionFactory().use { connection ->
             connection.autoCommit = false
             try {
-                // Serialize publications of the same project; different projects stay independent.
                 connection.prepareStatement("SELECT id FROM projects WHERE id = ? FOR UPDATE").use {
                     it.setObject(1, UUID.fromString(deployment.projectId))
                     it.executeQuery().use { rows -> check(rows.next()) { "Project no longer exists" } }
@@ -66,15 +66,76 @@ class PostgresDeploymentRepository(
             ).use {
                 it.setObject(1, UUID.fromString(projectId))
                 it.executeQuery().use { rows ->
-                    if (!rows.next()) null else Deployment(
-                        id = rows.getObject("id", UUID::class.java).toString(),
-                        projectId = rows.getObject("project_id", UUID::class.java).toString(),
-                        createdAt = rows.getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
-                        fileCount = rows.getInt("file_count"),
-                        totalBytes = rows.getLong("total_bytes"),
-                    )
+                    if (!rows.next()) null else rows.deployment()
                 }
             }
         }
     }
+
+    override suspend fun history(projectId: String): List<DeploymentVersion> = withContext(Dispatchers.IO) {
+        connectionFactory().use { connection ->
+            connection.prepareStatement(
+                "SELECT d.*, COALESCE(p.deployment_id = d.id, false) AS is_active " +
+                    "FROM deployments d LEFT JOIN project_publications p ON p.project_id = d.project_id " +
+                    "WHERE d.project_id = ? ORDER BY d.created_at DESC, d.id DESC"
+            ).use { statement ->
+                statement.setObject(1, UUID.fromString(projectId))
+                statement.executeQuery().use { rows ->
+                    buildList {
+                        while (rows.next()) add(rows.deployment().version(rows.getBoolean("is_active")))
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun findById(projectId: String, deploymentId: String): Deployment? = withContext(Dispatchers.IO) {
+        connectionFactory().use { find(it, projectId, deploymentId) }
+    }
+
+    override suspend fun activate(projectId: String, deploymentId: String): Deployment? = withContext(Dispatchers.IO) {
+        connectionFactory().use { connection ->
+            connection.autoCommit = false
+            try {
+                val exists = connection.prepareStatement("SELECT id FROM projects WHERE id = ? FOR UPDATE").use {
+                    it.setObject(1, UUID.fromString(projectId))
+                    it.executeQuery().use { rows -> rows.next() }
+                }
+                val selected = if (exists) find(connection, projectId, deploymentId) else null
+                if (selected == null) {
+                    connection.rollback()
+                    return@withContext null
+                }
+                connection.prepareStatement(
+                    "INSERT INTO project_publications (project_id, deployment_id) VALUES (?, ?) " +
+                        "ON CONFLICT (project_id) DO UPDATE SET deployment_id = EXCLUDED.deployment_id"
+                ).use {
+                    it.setObject(1, UUID.fromString(projectId))
+                    it.setObject(2, UUID.fromString(deploymentId))
+                    it.executeUpdate()
+                }
+                connection.commit()
+                selected
+            } catch (failure: Exception) {
+                connection.rollback()
+                throw failure
+            }
+        }
+    }
+
+    private fun find(connection: Connection, projectId: String, deploymentId: String): Deployment? {
+        return connection.prepareStatement("SELECT * FROM deployments WHERE project_id = ? AND id = ?").use {
+            it.setObject(1, UUID.fromString(projectId))
+            it.setObject(2, UUID.fromString(deploymentId))
+            it.executeQuery().use { rows -> if (rows.next()) rows.deployment() else null }
+        }
+    }
+
+    private fun ResultSet.deployment() = Deployment(
+        id = getObject("id", UUID::class.java).toString(),
+        projectId = getObject("project_id", UUID::class.java).toString(),
+        createdAt = getObject("created_at", OffsetDateTime::class.java).toInstant().toString(),
+        fileCount = getInt("file_count"),
+        totalBytes = getLong("total_bytes"),
+    )
 }

@@ -105,7 +105,6 @@ class ProjectRoutesTest {
     }
 }
 
-// Test-only implementation: production always uses PostgreSQL.
 private class MemoryProjectRepository : ProjectRepository {
     private val projects = linkedMapOf<String, Project>()
     override suspend fun create(name: String): Project {

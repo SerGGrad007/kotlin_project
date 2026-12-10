@@ -10,7 +10,6 @@ import java.util.UUID
 class PostgresProjectRepository(
     private val connectionFactory: () -> Connection,
 ) : ProjectRepository {
-    // Called once during startup, before the application starts serving requests.
     fun initialize() {
         val sql = checkNotNull(javaClass.getResource("/db/001-create-projects.sql")) {
             "Missing projects schema resource"

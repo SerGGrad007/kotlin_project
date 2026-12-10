@@ -24,8 +24,6 @@ class PublishingService(
             val deployment = withContext(Dispatchers.IO) {
                 content.toInputStream().use { storage.importZip(projectId, it) }
             }
-            // Keep the final directory even if commit acknowledgement is lost. Removing it
-            // could break a publication whose transaction actually committed on PostgreSQL.
             deployments.publish(deployment)
             return publication(deployment)
         } finally {
@@ -34,6 +32,30 @@ class PublishingService(
     }
 
     suspend fun current(projectId: String): Publication? = deployments.active(projectId)?.let(::publication)
+
+    suspend fun history(projectId: String): List<DeploymentVersion> {
+        requireProject(projectId)
+        return deployments.history(projectId)
+    }
+
+    suspend fun activate(projectId: String, deploymentId: String): Publication {
+        requireProject(projectId)
+        val deployment = deployments.findById(projectId, deploymentId)
+            ?: throw PublishingException(404, "DEPLOYMENT_NOT_FOUND", "Deployment not found in this project")
+        val available = withContext(Dispatchers.IO) { storage.isAvailable(deployment) }
+        if (!available) {
+            throw PublishingException(409, "DEPLOYMENT_FILES_UNAVAILABLE", "Deployment files are missing or incomplete")
+        }
+        val activated = deployments.activate(projectId, deploymentId)
+            ?: throw PublishingException(404, "DEPLOYMENT_NOT_FOUND", "Deployment not found in this project")
+        return publication(activated)
+    }
+
+    private suspend fun requireProject(projectId: String) {
+        if (projects.findById(projectId) == null) {
+            throw PublishingException(404, "PROJECT_NOT_FOUND", "Project not found")
+        }
+    }
 
     private fun publication(deployment: Deployment) = Publication(
         deployment, "${siteBaseUrl.trimEnd('/')}/sites/${deployment.projectId}/",
