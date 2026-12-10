@@ -42,7 +42,8 @@ class SiteStorageTest {
     @Test
     fun `rejects unsafe portable paths and cleans failed uploads`() {
         val storage = SiteStorage(root)
-        val names = listOf("../escape.txt", "/absolute.txt", "C:/escape.txt", "a\\b.txt", "a/../b.txt",
+        val names = listOf("../escape.txt", "/absolute.txt", "C:/escape.txt", "a\\..\\b.txt", "a/../b.txt",
+            "\\absolute.txt", "C:\\escape.txt", "\\\\server\\share\\file.txt",
             "a//b", "CON", "nul.txt", "file:stream", "name.", "name ", "./index.html")
         names.forEach { name ->
             val error = assertFailsWith<PublishingException>(name) {
@@ -66,12 +67,27 @@ class SiteStorageTest {
             zipBytes("index.html" to "one", "INDEX.html" to "two"),
             zipBytes("index.html" to "one", "assets/a.css" to "a", "ASSETS/b.css" to "b"),
             zipBytes("index.html" to "one", "asset" to "file", "asset/a.css" to "conflict"),
+            zipBytes("index.html" to "one", "assets/a.js" to "a", "assets\\a.js" to "b"),
         )
         invalid.forEach { archive ->
             assertEquals(400, assertFailsWith<PublishingException> {
                 storage.importZip(projectId, archive.inputStream())
             }.status)
         }
+    }
+
+    @Test
+    fun `imports Windows ZIP paths and serves assets with URL separators`() {
+        val storage = SiteStorage(root)
+        val deployment = storage.importZip(projectId, zipBytes(
+            "index.html" to "Hello",
+            "assets\\" to "",
+            "assets\\app.js" to "alert(1)",
+        ).inputStream())
+        assertEquals(2, deployment.fileCount)
+        assertEquals(13L, deployment.totalBytes)
+        assertEquals("alert(1)", Files.readString(storage.file(deployment.id, "assets/app.js")!!))
+        assertNull(storage.file(deployment.id, "assets\\app.js"))
     }
 
     @Test

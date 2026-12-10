@@ -71,7 +71,9 @@ send a selected File as this request body in a later step.
 - At most 10 MiB of ZIP bytes, 50 MiB of expanded file data, 1000 entries
   (including explicit directories); at most two uploads processed concurrently.
 - Actual read bytes are counted, not just values declared in headers.
-- No absolute paths, `..`, backslashes, Windows device names, duplicate paths
+- ZIP entry backslashes are converted to forward slashes before validation.
+  Asset URLs still use forward slashes.
+- No absolute paths, `..`, Windows device names, duplicate normalized paths
   or paths that conflict only by letter case. Names must be portable between
   Windows and Linux. Symbolic links are never created from ZIP metadata.
 - CRC and expanded size are checked per file. Corrupt or encrypted archives fail.

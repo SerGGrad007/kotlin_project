@@ -78,7 +78,8 @@ class SiteStorage(directory: Path, val limits: UploadLimits = UploadLimits()) {
                 while (iterator.hasMoreElements()) {
                     val entry = iterator.nextElement()
                     if (++entries > limits.entries) tooLarge()
-                    val relative = safeRelative(entry.name.removeSuffix("/"))
+                    val entryName = entry.name.replace('\\', '/')
+                    val relative = safeRelative(entryName.removeSuffix("/"))
                         ?: invalid("ZIP contains an unsafe filename")
                     val parts = relative.split('/')
                     for (size in 1..parts.size) {
@@ -90,7 +91,7 @@ class SiteStorage(directory: Path, val limits: UploadLimits = UploadLimits()) {
                     if (!seen.add(relative.lowercase(Locale.ROOT))) invalid("ZIP contains duplicate paths")
                     val target = directory.resolve(relative).normalize()
                     if (!target.startsWith(directory)) invalid("ZIP path escapes the site directory")
-                    if (entry.isDirectory) {
+                    if (entryName.endsWith('/')) {
                         Files.createDirectories(target)
                     } else {
                         if (entry.size > limits.expandedBytes - bytes) tooLarge()
