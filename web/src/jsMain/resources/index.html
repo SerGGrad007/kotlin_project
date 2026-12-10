@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Проекты — публикация сайтов</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/web.js" defer></script>
+</head>
+<body>
+  <a id="skip-content" class="skip-link" href="#workspace">К содержимому</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Все проекты">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" stroke="currentColor" stroke-width="1.5"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <span>Публикации</span>
+    </a>
+    <span class="environment">Локальная среда</span>
+  </header>
+  <div class="app-layout">
+    <aside class="sidebar" aria-label="Управление проектами">
+      <div class="section-heading">
+        <h2>Проекты <span id="project-count" class="count">0</span></h2>
+        <button id="refresh-projects" class="icon-button" type="button" title="Обновить список" aria-label="Обновить список проектов">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6.5 6.5a8 8 0 0 1 13 3M4.5 14.5a8 8 0 0 0 13 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <label class="sr-only" for="project-search">Найти проект по названию или ID</label>
+      <input id="project-search" type="search" placeholder="Найти проект…" autocomplete="off">
+      <p id="list-loading" class="muted" role="status">Загружаем проекты…</p>
+      <p id="list-error" class="message error" role="alert" hidden></p>
+      <nav aria-label="Проекты"><ul id="project-list" class="project-list"></ul></nav>
+      <p id="list-empty" class="muted" hidden>Создайте первый проект ниже.</p>
+      <form id="create-form" class="create-form">
+        <h3>Новый проект</h3>
+        <label for="project-name">Название</label>
+        <input id="project-name" name="name" placeholder="Например, моё портфолио" maxlength="80" required autocomplete="off" aria-describedby="create-error">
+        <p id="create-error" class="message error" role="alert" hidden></p>
+        <button id="create-project" class="button full-width" type="submit">Создать проект</button>
+      </form>
+      <p class="sidebar-note">От ZIP до сайта.<br>Каждая публикация сохраняется в истории.</p>
+    </aside>
+    <main id="workspace" class="workspace" tabindex="-1">
+      <p id="boot-message" class="message information">Запускаем интерфейс. Если сообщение не исчезает, проверьте сборку веб-клиента и обновите страницу.</p>
+      <noscript><p class="message error">Для управления проектами включите JavaScript в браузере.</p></noscript>
+      <div id="notice" class="message information" role="status" aria-live="polite" hidden></div>
+      <section id="welcome" class="welcome">
+        <div class="welcome-symbol" aria-hidden="true">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h1>Ваш следующий сайт<br>начинается здесь</h1>
+        <p>Создайте проект, загрузите ZIP — и откройте готовый сайт. Каждую версию можно вернуть из истории.</p>
+        <div class="welcome-steps"><span>Создать проект</span><span>Загрузить ZIP</span><span>Открыть сайт</span></div>
+      </section>
+      <section id="project-detail" hidden>
+        <div class="project-header">
+          <div class="project-heading">
+            <h1 id="project-title" tabindex="-1"></h1>
+            <p id="project-created" class="muted"></p>
+            <p id="project-identity" class="mono identity"></p>
+          </div>
+          <button id="refresh-detail" class="button" type="button">Обновить данные</button>
+        </div>
+        <div id="detail-loading" class="loading-block" role="status" hidden><span>Загружаем публикацию и версии…</span><div class="skeleton"></div><div class="skeleton short"></div></div>
+        <p id="detail-error" class="message error" role="alert" hidden></p>
+        <div id="detail-content" hidden>
+          <section class="publication-section" aria-labelledby="publication-heading">
+            <h2 id="publication-heading">Текущая публикация</h2>
+            <div id="unpublished" class="unpublished">
+              <span class="badge neutral">Ещё не опубликован</span>
+              <p>Загрузите первый архив ниже. Здесь появится ссылка на сайт.</p>
+            </div>
+            <div id="published" hidden>
+              <div class="publication-status"><span class="badge success">Опубликован</span><span class="muted">Версия <span id="active-version" class="mono"></span></span></div>
+              <div id="publication-link" class="publication-link">
+                <a id="site-link" class="site-url mono" target="_blank" rel="noopener noreferrer"></a>
+                <div class="link-actions"><button id="copy-url" class="button" type="button">Копировать</button><a id="open-site" class="button primary" target="_blank" rel="noopener noreferrer">Открыть сайт <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+              </div>
+              <p id="invalid-url" class="message error" hidden>Ссылка на сайт некорректна. Проверьте настройку адреса публикаций на сервере.</p>
+            </div>
+          </section>
+          <section class="upload-section" aria-labelledby="upload-heading">
+            <div class="section-heading"><h2 id="upload-heading">Новая версия</h2><span class="muted compact">ZIP до 10 МиБ</span></div>
+            <form id="upload-form">
+              <input id="zip-file" type="file" accept=".zip,application/zip" hidden>
+              <div id="drop-zone" class="drop-zone">
+                <svg class="upload-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <div class="file-info"><p id="file-name" class="file-name">Перетащите ZIP сюда</p><p id="file-size" class="muted">или выберите файл на компьютере</p></div>
+                <div class="file-actions"><button id="choose-file" class="button" type="button">Выбрать ZIP</button><button id="clear-file" class="button quiet" type="button" hidden>Убрать</button></div>
+              </div>
+              <div id="upload-progress" class="upload-progress" role="status" hidden><label id="upload-state" for="upload-meter">Отправляем архив…</label><progress id="upload-meter" max="100" value="0"></progress></div>
+              <p id="upload-error" class="message error" role="alert" hidden></p>
+              <div class="upload-footer"><p class="muted">Файл <code>index.html</code> — в корне архива.<br>После загрузки версия сразу станет активной.</p><button id="publish" class="button primary" type="submit" disabled>Опубликовать</button></div>
+            </form>
+          </section>
+          <section class="history-section" aria-labelledby="history-heading">
+            <div class="section-heading"><h2 id="history-heading" tabindex="-1">История версий <span id="version-count" class="count">0</span></h2><span class="muted compact">Новые сверху</span></div>
+            <p id="history-empty" class="empty-history">Пока нет версий. Первая появится после успешной публикации.</p>
+            <div id="history-table-wrap" class="table-scroll" tabindex="0" role="region" aria-label="История публикаций" hidden>
+              <table><caption class="sr-only">Сохранённые версии сайта. Даты указаны в часовом поясе браузера.</caption><thead><tr><th scope="col">Версия</th><th scope="col">Дата загрузки</th><th scope="col" class="numeric">Файлов</th><th scope="col" class="numeric">Размер</th><th scope="col"><span class="sr-only">Действие</span></th></tr></thead><tbody id="versions-body"></tbody></table>
+            </div>
+            <p class="history-note muted">Даты — в вашем часовом поясе. Размер — после распаковки.</p>
+          </section>
+        </div>
+      </section>
+      <footer class="workspace-footer">Публикуйте. Проверяйте. Возвращайтесь к нужной версии.</footer>
+    </main>
+  </div>
+  <dialog id="activation-dialog" aria-labelledby="activation-title" aria-describedby="activation-description">
+    <form id="activation-form"><h2 id="activation-title">Активировать эту версию?</h2><p id="activation-description"></p><div class="dialog-actions"><button id="cancel-activation" class="button" type="button">Отмена</button><button class="button primary" type="submit">Активировать</button></div></form>
+  </dialog>
+</body>
+</html>

@@ -34,6 +34,19 @@ tasks.named<JavaExec>("run") {
     workingDir(rootProject.projectDir)
 }
 
+val webAssets by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    webAssets(project(path = ":web", configuration = "webDistribution"))
+}
+
+tasks.processResources {
+    from(webAssets) { into("web") }
+}
+
 tasks.test {
     useJUnitPlatform { excludeTags("database") }
 }

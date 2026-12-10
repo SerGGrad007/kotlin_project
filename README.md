@@ -8,7 +8,8 @@ The Kotlin/Ktor backend supports projects in PostgreSQL and ZIP publication of
 static websites. Each successful upload becomes the active site for the project.
 The API lists deployment history and can activate an earlier version without
 uploading its ZIP again. Project names may repeat; UUIDs identify projects uniquely.
-Kotlin/JS and Android clients and local AI landing-page generation are subsequent stages.
+The Kotlin/JS web client manages projects, uploads and version activation.
+Android and local AI landing-page generation are subsequent stages.
 
 This is a local prototype without authentication. Keep the backend and database
 bound to localhost until authentication and deployment configuration are added.
@@ -18,6 +19,7 @@ bound to localhost until authentication and deployment configuration are added.
 - JDK 21 (JAVA_HOME must point to its installation directory).
 - Docker Desktop running with Linux containers and Docker Compose available.
 - Internet access for the initial Gradle, dependencies and PostgreSQL image downloads.
+- The first web build also downloads Node.js, Yarn and webpack through Gradle.
 
 The Gradle Wrapper is included. Commands below run from the repository root.
 
@@ -41,7 +43,7 @@ switching to temporary in-memory storage.
 
 Open http://localhost:8080/health: expected response `OK`.
 This endpoint checks that the server is alive; it is not a continuous database
-readiness check. The root URL `/` still returns 404.
+readiness check. Open http://localhost:8080/ for the management panel.
 Stop the backend with Ctrl+C. Stop the database without removing its data using:
 
 ```powershell
@@ -154,3 +156,8 @@ limits, storage layout, browser restrictions and publication checks.
 
 See [version history instructions](docs/version-history.md) for the history API,
 activation request, error responses and a reproducible A -> B -> A demo.
+
+## Web interface
+
+See [web client instructions](docs/web-client.md) for the UI, build integration,
+manual acceptance checks and client code layout.

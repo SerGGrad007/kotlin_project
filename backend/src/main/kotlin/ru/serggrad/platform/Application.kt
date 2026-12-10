@@ -8,6 +8,7 @@ import io.ktor.server.application.install
 import io.ktor.server.application.log
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
@@ -84,5 +85,6 @@ fun Application.module(repository: ProjectRepository = postgresRepository(), pub
         }
         projectRoutes(repository)
         if (publishing != null) publishingRoutes(publishing)
+        staticResources("/", "web")
     }
 }
