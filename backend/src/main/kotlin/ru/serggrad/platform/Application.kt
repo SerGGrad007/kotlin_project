@@ -22,6 +22,8 @@ import ru.serggrad.platform.project.ApiError
 import ru.serggrad.platform.project.PostgresProjectRepository
 import ru.serggrad.platform.project.ProjectRepository
 import ru.serggrad.platform.project.projectRoutes
+import ru.serggrad.platform.publishing.*
+import java.nio.file.Path
 
 fun main() {
     val host = System.getenv("HOST") ?: "127.0.0.1"
@@ -31,9 +33,26 @@ fun main() {
         "PORT must be an integer between 1 and 65535"
     }
 
-    embeddedServer(Netty, host = host, port = port) {
-        module()
-    }.start(wait = true)
+    val sitePort = (System.getenv("SITE_PORT") ?: "8081").toIntOrNull()
+    require(sitePort != null && sitePort in 1..65535 && sitePort != port) {
+        "SITE_PORT must be between 1 and 65535 and different from PORT"
+    }
+    val projects = postgresRepository()
+    val config = DatabaseConfig.fromEnvironment()
+    val deployments = PostgresDeploymentRepository(config::openConnection).also { it.initialize() }
+    val service = PublishingService(
+        projects, deployments, SiteStorage(Path.of(System.getenv("DATA_DIR") ?: "data")),
+        System.getenv("SITE_BASE_URL") ?: "http://localhost:$sitePort",
+    )
+    val sites = embeddedServer(Netty, host = host, port = sitePort) { siteModule(service) }
+    val api = embeddedServer(Netty, host = host, port = port) { module(projects, service) }
+    try {
+        sites.start(wait = false)
+        api.start(wait = true)
+    } finally {
+        api.stop(1000, 3000)
+        sites.stop(1000, 3000)
+    }
 }
 
 private fun postgresRepository(): ProjectRepository {
@@ -41,9 +60,12 @@ private fun postgresRepository(): ProjectRepository {
     return PostgresProjectRepository(config::openConnection).also { it.initialize() }
 }
 
-fun Application.module(repository: ProjectRepository = postgresRepository()) {
+fun Application.module(repository: ProjectRepository = postgresRepository(), publishing: PublishingService? = null) {
     install(ContentNegotiation) { json() }
     install(StatusPages) {
+        exception<PublishingException> { call, cause ->
+            call.respond(HttpStatusCode.fromValue(cause.status), ApiError(cause.code, cause.message.orEmpty()))
+        }
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("INVALID_REQUEST", "Expected JSON with a string field 'name'"))
         }
@@ -61,5 +83,6 @@ fun Application.module(repository: ProjectRepository = postgresRepository()) {
             call.respondText("OK", ContentType.Text.Plain)
         }
         projectRoutes(repository)
+        if (publishing != null) publishingRoutes(publishing)
     }
 }

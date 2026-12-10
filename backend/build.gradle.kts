@@ -30,6 +30,11 @@ application {
     mainClass.set("ru.serggrad.platform.ApplicationKt")
 }
 
+tasks.named<JavaExec>("run") {
+    // Keep the default data directory at the repository root on every Gradle run.
+    workingDir(rootProject.projectDir)
+}
+
 tasks.test {
     useJUnitPlatform { excludeTags("database") }
 }

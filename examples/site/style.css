@@ -1,0 +1,5 @@
+body { margin: 0; background: #122335; color: #eef4fa; font: 18px/1.6 system-ui, sans-serif; }
+main { max-width: 720px; margin: 12vh auto; padding: 32px; }
+.label { color: #76ddc4; font-size: 13px; letter-spacing: 2px; }
+h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.15; }
+button { background: #76ddc4; color: #122335; border: 0; padding: 14px 20px; border-radius: 8px; font: inherit; cursor: pointer; }

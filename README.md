@@ -4,10 +4,11 @@ Course project: a platform for publishing static websites.
 
 ## Current stage
 
-The Kotlin/Ktor backend supports creating, listing and fetching projects stored
-in PostgreSQL. Project names may repeat; UUIDs identify projects uniquely.
-ZIP publishing, version history, Kotlin/JS and Android clients, and local AI
-landing-page generation are subsequent stages.
+The Kotlin/Ktor backend supports projects in PostgreSQL and ZIP publication of
+static websites. Each successful upload becomes the active site for the project.
+Project names may repeat; UUIDs identify projects uniquely. Version-history and
+manual rollback APIs, Kotlin/JS and Android clients, and local AI landing-page
+generation are subsequent stages.
 
 This is a local prototype without authentication. Keep the backend and database
 bound to localhost until authentication and deployment configuration are added.
@@ -101,6 +102,9 @@ Handled errors have the form `{"code":"...","message":"..."}`.
 | --- | --- | --- |
 | HOST | 127.0.0.1 | Backend listening interface |
 | PORT | 8080 | Backend HTTP port (1-65535) |
+| SITE_PORT | 8081 | Static website server port; must differ from PORT |
+| SITE_BASE_URL | http://localhost:SITE_PORT | Base URL used in returned publication links |
+| DATA_DIR | data | Local website storage; relative to process working directory |
 | DATABASE_URL | jdbc:postgresql://localhost:5432/platform | JDBC connection URL |
 | DATABASE_USER | platform | Database role |
 | DATABASE_PASSWORD | required, no default | Database password |
@@ -140,3 +144,8 @@ SQL statements use parameters for user input. JDBC operations run on Dispatchers
 and close connections using `use`. For this small prototype each operation opens
 its own connection; a connection pool can be added later. Schema initialization
 currently uses CREATE TABLE IF NOT EXISTS; it is not a general migration system.
+
+## ZIP publishing
+
+See [ZIP publishing instructions](docs/zip-publishing.md) for the example upload,
+limits, storage layout, browser restrictions and publication checks.

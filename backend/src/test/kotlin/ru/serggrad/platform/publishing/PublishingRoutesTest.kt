@@ -1,0 +1,112 @@
+package ru.serggrad.platform.publishing
+
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.*
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.io.TempDir
+import ru.serggrad.platform.module
+import ru.serggrad.platform.project.Project
+import ru.serggrad.platform.project.ProjectRepository
+import java.nio.file.Path
+import java.time.Instant
+import java.util.UUID
+import kotlin.test.*
+
+class PublishingRoutesTest {
+    @TempDir lateinit var root: Path
+
+    @Test
+    fun `upload serves HTML and assets and failed replacement keeps old publication`() {
+        val fixture = Fixture(root)
+        testApplication {
+            application { module(fixture.projects, fixture.service) }
+            assertEquals(HttpStatusCode.NotFound, client.get("/api/projects/${fixture.id}/publication").status)
+            val upload = client.post("/api/projects/${fixture.id}/deployments") {
+                contentType(ContentType("application", "zip"))
+                setBody(zipBytes("index.html" to "<h1>Version one</h1>", "assets/style.css" to "body{color:red}"))
+            }
+            assertEquals(HttpStatusCode.Created, upload.status, upload.bodyAsText())
+            val publication = Json.decodeFromString<Publication>(upload.bodyAsText())
+            assertEquals("http://localhost:8081/sites/${fixture.id}/", publication.url)
+            assertEquals(2, publication.deployment.fileCount)
+            val failed = client.post("/api/projects/${fixture.id}/deployments") {
+                contentType(ContentType("application", "zip"))
+                setBody(zipBytes("index.html" to "bad", "../escape" to "bad"))
+            }
+            assertEquals(HttpStatusCode.BadRequest, failed.status)
+            assertEquals(publication, Json.decodeFromString<Publication>(client.get("/api/projects/${fixture.id}/publication").bodyAsText()))
+            assertEquals(HttpStatusCode.NotFound, client.get("/sites/${fixture.id}/").status)
+        }
+        testApplication {
+            application { siteModule(fixture.service) }
+            val html = client.get("/sites/${fixture.id}/")
+            assertEquals(HttpStatusCode.OK, html.status)
+            assertEquals("<h1>Version one</h1>", html.bodyAsText())
+            assertTrue(html.headers[HttpHeaders.ContentType].orEmpty().startsWith("text/html"))
+            assertEquals("sandbox allow-scripts", html.headers["Content-Security-Policy"])
+            assertEquals("no-store", html.headers[HttpHeaders.CacheControl])
+            assertEquals("body{color:red}", client.get("/sites/${fixture.id}/assets/style.css").bodyAsText())
+            assertEquals(HttpStatusCode.NotFound, client.get("/sites/${fixture.id}/missing").status)
+            assertEquals(HttpStatusCode.NotFound, client.get("/api/projects").status)
+            assertEquals(HttpStatusCode.NotFound, client.get("/sites/${fixture.id}/%2e%2e/README.md").status)
+        }
+    }
+
+    @Test
+    fun `new upload switches active site and request validation rejects bad inputs`() = testApplication {
+        val fixture = Fixture(root)
+        application { module(fixture.projects, fixture.service) }
+        val ids = mutableListOf<String>()
+        repeat(2) { version ->
+            val response = client.post("/api/projects/${fixture.id}/deployments") {
+                contentType(ContentType("application", "zip"))
+                setBody(zipBytes("index.html" to "version$version"))
+            }
+            assertEquals(HttpStatusCode.Created, response.status)
+            ids += Json.decodeFromString<Publication>(response.bodyAsText()).deployment.id
+        }
+        assertNotEquals(ids[0], ids[1])
+        assertEquals(ids[1], fixture.deployments.active(fixture.id)?.id)
+        assertEquals("version1", java.nio.file.Files.readString(fixture.service.storage.file(ids[1], "")!!))
+        assertEquals("version0", java.nio.file.Files.readString(fixture.service.storage.file(ids[0], "")!!))
+        assertEquals(HttpStatusCode.UnsupportedMediaType, client.post("/api/projects/${fixture.id}/deployments") {
+            contentType(ContentType.Text.Plain); setBody("not ZIP")
+        }.status)
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/projects/${UUID.randomUUID()}/deployments") {
+            contentType(ContentType("application", "zip")); setBody(zipBytes("index.html" to "hi"))
+        }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/projects/invalid/deployments") {
+            contentType(ContentType("application", "zip")); setBody(byteArrayOf())
+        }.status)
+    }
+
+    @Test
+    fun `HTTP upload enforces actual body size`() = testApplication {
+        val fixture = Fixture(root, UploadLimits(archiveBytes = 64))
+        application { module(fixture.projects, fixture.service) }
+        val response = client.post("/api/projects/${fixture.id}/deployments") {
+            contentType(ContentType("application", "zip"))
+            setBody(zipBytes("index.html" to "hello"))
+        }
+        assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+        assertNull(fixture.deployments.active(fixture.id))
+    }
+}
+
+private class Fixture(root: Path, limits: UploadLimits = UploadLimits()) {
+    val id = UUID.randomUUID().toString()
+    val project = Project(id, "Demo", Instant.now().toString())
+    val projects = object : ProjectRepository {
+        override suspend fun create(name: String): Project = error("Not needed by this test")
+        override suspend fun findAll() = listOf(project)
+        override suspend fun findById(id: String) = project.takeIf { it.id == id }
+    }
+    val deployments = object : DeploymentRepository {
+        private val active = mutableMapOf<String, Deployment>()
+        override suspend fun publish(deployment: Deployment) { active[deployment.projectId] = deployment }
+        override suspend fun active(projectId: String) = active[projectId]
+    }
+    val service = PublishingService(projects, deployments, SiteStorage(root, limits), "http://localhost:8081")
+}
